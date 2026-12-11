@@ -23,9 +23,10 @@ header{background:#fff;color:var(--gd);border-bottom:1px solid var(--bd);padding
 h1{margin:0;font-size:20px}
 input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;width:100%}
 #search{margin-top:10px;background:var(--bg)}
-button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--g);color:#fff;font-weight:600}
-button.sec{background:transparent;color:inherit;border:1px solid currentColor}
+button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--g);color:#fff;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.sec,.btn.sec{background:transparent;color:inherit;border:1px solid currentColor}
 button.red{background:var(--rd)}
+.btn.wa{background:#16a34a;color:#fff}
 button:disabled{opacity:.45;cursor:not-allowed}
 .wrap{max-width:900px;margin:0 auto;padding:12px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
@@ -80,6 +81,7 @@ const app=initializeApp({
   appId:"1:717636192258:web:835170b4f6180ac67d3f1b"
 });
 const db=getFirestore(app),auth=getAuth(app);
+const OWNER_WHATSAPP="966578236528";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=['خضار وفواكه','ألبان','مشروبات','سناكات','منظفات','أخرى'];
@@ -100,6 +102,21 @@ const DEMO=[
 const ST={new:'جديد',prep:'قيد التجهيز',done:'تم التسليم',cancel:'ملغي'};
 let owner=false,view='shop',tab='orders',cat='الكل',q='',products=[],orders=[],cart={},imgIdx={},seen=null,loaded=false,unsubOrders=null;
 const money=n=>(Math.round(n*100)/100)+' ر.س';
+
+function buildWaUrl(orderData){
+  const lines=[
+    'طلب جديد - بقالة العمارة',
+    'العميل: '+orderData.name,
+    'الشقة: '+orderData.apt,
+    'الجوال: '+orderData.phone,
+    ...orderData.items.map(i=>'• '+i.name+' × '+i.q),
+    'المجموع: '+money(orderData.total)
+  ];
+  if(orderData.note)lines.splice(4,0,'ملاحظة: '+orderData.note);
+  const phoneClean=String(OWNER_WHATSAPP||'').replace(/\D/g,'');
+  const base=phoneClean?`https://wa.me/${phoneClean}`:'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
 
 function parseImgs(raw){
   if(Array.isArray(raw))return raw.map(x=>String(x||'').trim()).filter(Boolean).slice(0,10);
@@ -205,11 +222,14 @@ async function send(){
     items.push({id,name:p.name,price:p.price,q:n});
   }
   if(!items.length)return;
+  const orderTotal=total();
   try{localStorage.setItem('cust',JSON.stringify({name,apt,ph:phone}))}catch(e){}
   try{
-    await addDoc(collection(db,'orders'),{name,apt,phone,note,items,total:total(),status:'new',applied:false,ts:Date.now()});
+    const payload={name,apt,phone,note,items,total:orderTotal,status:'new',applied:false,ts:Date.now()};
+    await addDoc(collection(db,'orders'),payload);
     cart={};
-    $('#modal').innerHTML='<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em">✅</div><b>وصلنا طلبك!</b><div class="mu">بنجهزه ونوصله لك. الدفع عند التسليم.</div><button data-a="close">تمام</button></div></div>';
+    const waUrl=esc(buildWaUrl(payload));
+    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em">✅</div><b>وصلنا طلبك!</b><div class="mu">بنجهزه ونوصله لك. الدفع عند التسليم.</div><a class="btn wa" href="${waUrl}" target="_blank" rel="noopener">ارسلي في الواتس</a><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
     render(true);
   }catch(e){toast('تعذر إرسال الطلب، حاول مرة ثانية')}
 }
