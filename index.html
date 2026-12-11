@@ -172,7 +172,7 @@ function renderAdmin(){
   let h=`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button></div>`;
   if(tab==='orders'){
     h+=orders.length?'':'<p class="mu">لا توجد طلبات بعد.</p>';
-    h+=orders.map(o=>`<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(o.name)} · شقة ${esc(o.apt)}</b><span class="badge b-${o.status}">${ST[o.status]}</span></div><a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}${o.status==='done'?`<button class="red" data-a="del-order" data-v="${o.id}">حذف</button>`:''}</div></div>`).join('');
+    h+=orders.map(o=>`<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(o.name)} · شقة ${esc(o.apt)}</b><span class="badge b-${o.status}">${ST[o.status]}</span></div><a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}${o.status==='done'||o.status==='cancel'?`<button class="red" data-a="del-order" data-v="${o.id}">حذف</button>`:''}</div></div>`).join('');
   }else{
     h+=`<div class="card" style="margin-bottom:12px">
       <b>إضافة منتج</b>
@@ -295,8 +295,8 @@ document.addEventListener('click',async e=>{
     else if(a==='done')updateDoc(doc(db,'orders',v),{status:'done'});
     else if(a==='del-order'){
       const ord=orders.find(o=>o.id===v);
-      if(!ord||ord.status!=='done')return toast('يمكن حذف الطلب بعد إتمامه فقط');
-      if(t.dataset.c){await deleteDoc(doc(db,'orders',v));toast('تم حذف الطلب')}
+      if(!ord||(ord.status!=='done'&&ord.status!=='cancel'))return toast('احذف الطلب بعد إتمامه أو إلغائه');
+      if(t.dataset.c){await deleteDoc(doc(db,'orders',v));toast('تم حذف الطلب من القائمة')}
       else{t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد'}
     }
     else if(a==='del'){if(t.dataset.c)deleteDoc(doc(db,'products',v));else{t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد'}}
