@@ -81,7 +81,7 @@ const app=initializeApp({
   appId:"1:717636192258:web:835170b4f6180ac67d3f1b"
 });
 const db=getFirestore(app),auth=getAuth(app);
-const OWNER_WHATSAPP="966578236528";
+const OWNER_WHATSAPP="966500000000";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=['خضار وفواكه','ألبان','مشروبات','سناكات','منظفات','أخرى'];
@@ -172,7 +172,7 @@ function renderAdmin(){
   let h=`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button></div>`;
   if(tab==='orders'){
     h+=orders.length?'':'<p class="mu">لا توجد طلبات بعد.</p>';
-    h+=orders.map(o=>`<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(o.name)} · شقة ${esc(o.apt)}</b><span class="badge b-${o.status}">${ST[o.status]}</span></div><a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}</div></div>`).join('');
+    h+=orders.map(o=>`<div class="card" style="margin-bottom:10px"><div class="row"><b>${esc(o.name)} · شقة ${esc(o.apt)}</b><span class="badge b-${o.status}">${ST[o.status]}</span></div><a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}${o.status==='done'?`<button class="red" data-a="del-order" data-v="${o.id}">حذف</button>`:''}</div></div>`).join('');
   }else{
     h+=`<div class="card" style="margin-bottom:12px">
       <b>إضافة منتج</b>
@@ -293,6 +293,12 @@ document.addEventListener('click',async e=>{
     else if(a==='accept')accept(orders.find(o=>o.id===v));
     else if(a==='cancel')cancel(orders.find(o=>o.id===v));
     else if(a==='done')updateDoc(doc(db,'orders',v),{status:'done'});
+    else if(a==='del-order'){
+      const ord=orders.find(o=>o.id===v);
+      if(!ord||ord.status!=='done')return toast('يمكن حذف الطلب بعد إتمامه فقط');
+      if(t.dataset.c){await deleteDoc(doc(db,'orders',v));toast('تم حذف الطلب')}
+      else{t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد'}
+    }
     else if(a==='del'){if(t.dataset.c)deleteDoc(doc(db,'products',v));else{t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد'}}
     else if(a==='add'){
       const name=$('#n-name').value.trim(),pr=parseFloat($('#n-pr').value),qt=parseInt($('#n-q').value,10);
