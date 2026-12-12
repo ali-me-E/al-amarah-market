@@ -108,6 +108,8 @@ const CATS=['خضار وفواكه','ألبان','مشروبات','سناكات'
 const DEMO=[['طماطم 1كغ',6,20,'خضار وفواكه','🍅'],['خيار 1كغ',5,15,'خضار وفواكه','🥒'],['موز 1كغ',8,12,'خضار وفواكه','🍌'],['حليب لتر',7,24,'ألبان','🥛'],['لبن',3,30,'ألبان','🥣'],['جبن مثلثات',9,18,'ألبان','🧀'],['ماء 600مل',1,60,'مشروبات','💧'],['عصير برتقال',4,25,'مشروبات','🧃'],['شيبس',3,40,'سناكات','🍟'],['شوكولاتة',4,35,'سناكات','🍫'],['سائل جلي',12,10,'منظفات','🧴'],['مناديل',6,20,'منظفات','🧻']];
 const ST={new:'جديد',prep:'قيد التجهيز',done:'تم التسليم',cancel:'ملغي'};
 let owner=false,view='shop',tab='orders',cat='الكل',q='',products=[],orders=[],cart={},imgIdx={},selOrders={},bulkConfirm=false,seen=null,loaded=false,unsubOrders=null,enter=true,pop='';
+let catList=CATS.slice();
+try{const c=JSON.parse(localStorage.getItem('bq_cats')||'null');if(Array.isArray(c))catList=c.filter(x=>typeof x==='string'&&x)}catch(e){}
 let fbs=[],fbStars=0,unsubFb=null,curTheme='#2563eb',pendingTheme='',mode='light',customColor='';
 try{const c=JSON.parse(localStorage.getItem('bq_products')||'null');if(Array.isArray(c)&&c.length){products=c;loaded=true}}catch(e){}
 function applyTheme(hex,dark){
@@ -189,7 +191,8 @@ function render(force){
 }
 function skeleton(){return `<div class="grid sk">${Array.from({length:8},()=>`<div class="card"><div class="b" style="aspect-ratio:1/1"></div><div class="b" style="height:16px;width:70%"></div><div class="b" style="height:20px;width:40%"></div><div class="b" style="height:44px"></div></div>`).join('')}</div>`}
 function renderShop(){
-  const cats=['الكل',...CATS.filter(c=>products.some(p=>p.cat===c))];
+  const cats=['الكل',...[...catList,...products.map(p=>p.cat)].filter((c,i,a)=>c&&a.indexOf(c)===i&&products.some(p=>p.cat===c))];
+  if(cat!=='الكل'&&!cats.includes(cat))cat='الكل';
   const list=products.filter(p=>(cat==='الكل'||p.cat===cat)&&p.name.includes(q));
   let h=`<div class="chips">${cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
   if(!loaded)h+=skeleton();
@@ -210,11 +213,15 @@ function renderAdmin(){
   $('#foot').innerHTML='';
   const nw=orders.filter(o=>o.status==='new').length;
   const delIds=orders.filter(canDeleteOrder).map(o=>o.id),chk=delIds.filter(id=>selOrders[id]);
-  let h=`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button><button class="${tab==='fb'?'':'sec'}" data-a="tab" data-v="fb">الآراء${fbs.length?` (${fbs.length})`:''}</button><button class="${tab==='theme'?'':'sec'}" data-a="tab" data-v="theme">المظهر</button></div>`;
+  let h=`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button><button class="${tab==='cats'?'':'sec'}" data-a="tab" data-v="cats">الأقسام</button><button class="${tab==='fb'?'':'sec'}" data-a="tab" data-v="fb">الآراء${fbs.length?` (${fbs.length})`:''}</button><button class="${tab==='theme'?'':'sec'}" data-a="tab" data-v="theme">المظهر</button></div>`;
   if(tab==='orders'){
     if(delIds.length)h+=`<div class="card" style="margin-bottom:10px"><div class="row"><label class="row" style="gap:8px;cursor:pointer;margin:0"><input type="checkbox" data-a="toggle-all-del" ${chk.length===delIds.length?'checked':''}><span class="mu">تحديد المنتهية والملغاة (${delIds.length})</span></label>${chk.length?`<button class="red" data-a="del-selected">${bulkConfirm?`تأكيد حذف المحدد (${chk.length})`:`حذف المحدد (${chk.length})`}</button>`:''}</div></div>`;
     h+=orders.length?'':'<p class="mu">لا توجد طلبات بعد.</p>';
     h+=orders.map(o=>{const d=canDeleteOrder(o);return `<div class="card" style="margin-bottom:10px"><div class="row"><div class="row" style="gap:8px">${d?`<input type="checkbox" data-a="toggle-order" data-v="${o.id}" ${selOrders[o.id]?'checked':''} aria-label="تحديد">`:''}<b>${esc(o.name)} · شقة ${esc(o.apt)}</b></div><span class="badge b-${o.status}">${ST[o.status]}</span></div>${o.phone?`<a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>`:'<span class="mu">بدون رقم جوال</span>'}${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}${d?`<button class="red" data-a="del-order" data-v="${o.id}">حذف</button>`:''}</div></div>`}).join('');
+  }else if(tab==='cats'){
+    h+=`<div class="card" style="margin-bottom:12px"><b>إضافة قسم</b><div class="row" style="gap:8px"><input id="c-new" maxlength="30" placeholder="مثال: مشروبات غازية"><button data-a="addcat" style="flex:0 0 auto">إضافة</button></div><div class="mu">عند حذف قسم فيه منتجات، تنتقل المنتجات إلى «أخرى».</div></div>`;
+    h+=catList.length?'':'<p class="mu">لا توجد أقسام. أضف قسمًا.</p>';
+    h+=catList.map((c,i)=>`<div class="card" style="margin-bottom:8px"><div class="row"><b>${esc(c)}</b><span class="mu">${products.filter(p=>p.cat===c).length} منتج</span></div><button class="red" data-a="delcat" data-v="${i}">حذف القسم</button></div>`).join('');
   }else if(tab==='fb'){
     const rated=fbs.filter(f=>f.stars>0),avg=rated.length?(rated.reduce((a,f)=>a+f.stars,0)/rated.length).toFixed(1):'—';
     h+=`<div class="card" style="margin-bottom:10px"><div class="row"><b>متوسط التقييم</b><b style="color:#f59e0b;font-size:20px">★ ${avg}</b></div><div class="mu">${rated.length} تقييم · ${fbs.length} رد إجمالًا</div></div>`;
@@ -223,8 +230,8 @@ function renderAdmin(){
   }else if(tab==='theme'){
     h+=`<div class="card"><b>اللون الأساسي للموقع</b><div class="mu">هذا اللون الافتراضي عند كل الزبائن، وهم يقدرون يختارون فاتح أو ليلي أو لون خاص من زر 🎨</div><div class="swatches">${['#2563eb','#16a34a','#0d9488','#7c3aed','#db2777','#ea580c'].map(c=>`<button type="button" class="sw" style="background:${c}" data-a="swatch" data-v="${c}" aria-label="${c}"></button>`).join('')}</div><label class="mu">أو اختر لونك<input type="color" id="t-color" value="${esc(pendingTheme||curTheme)}" data-a="pick" style="height:48px;padding:4px"></label><div class="savebar"><button data-a="savetheme" style="width:100%">حفظ اللون للجميع</button></div></div>`;
   }else{
-    h+=`<div class="card" style="margin-bottom:12px"><b>إضافة منتج</b><div class="f2"><input id="n-name" placeholder="الاسم"><input id="n-em" placeholder="إيموجي بديل 🍎"></div><div class="f2"><input id="n-pr" type="number" inputmode="decimal" placeholder="السعر"><input id="n-q" type="number" inputmode="numeric" placeholder="الكمية"></div><select id="n-cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select><label class="mu">صور من الجوال (تنضغط تلقائيًا، حتى ${MAX_IMGS})<input id="n-file" type="file" accept="image/*" multiple></label><textarea id="n-imgs" rows="2" placeholder="أو روابط صور مباشرة (اختياري)"></textarea><button data-a="add">إضافة</button>${!products.length?'<button class="sec" data-a="demo" style="color:var(--g)">تحميل منتجات تجريبية</button>':''}</div>`;
-    h+=products.map(p=>{const imgs=parseImgs(p.images);return `<div class="card" style="margin-bottom:8px"><div class="row"><b>${esc(p.emoji||'')} ${esc(p.name)}</b>${p.qty<5?`<span class="low">${p.qty<=0?'نفد':'قارب على النفاد'}</span>`:''}</div>${imgs.length?`<div class="thumbs">${imgs.map((u,i)=>`<span class="th"><img src="${esc(u)}" alt="" loading="lazy"><button type="button" class="x" data-a="rmimg" data-v="${p.id}" data-i="${i}" aria-label="حذف الصورة">×</button></span>`).join('')}</div>`:''}<div class="f2"><label class="mu">السعر<input type="number" inputmode="decimal" value="${p.price}" data-a="edit" data-f="price" data-v="${p.id}"></label><label class="mu">الكمية<input type="number" inputmode="numeric" value="${p.qty}" data-a="edit" data-f="qty" data-v="${p.id}"></label></div>${imgs.length<MAX_IMGS?`<label class="mu">إضافة صورة<input type="file" accept="image/*" data-a="addimg" data-v="${p.id}"></label><input type="text" placeholder="أو الصق رابط صورة" data-a="addurl" data-v="${p.id}">`:''}<button class="red" data-a="del" data-v="${p.id}">حذف</button></div>`}).join('');
+    h+=`<div class="card" style="margin-bottom:12px"><b>إضافة منتج</b><div class="f2"><input id="n-name" placeholder="الاسم"><input id="n-em" placeholder="إيموجي بديل 🍎"></div><div class="f2"><input id="n-pr" type="number" inputmode="decimal" placeholder="السعر"><input id="n-q" type="number" inputmode="numeric" placeholder="الكمية"></div><select id="n-cat">${catList.map(c=>`<option>${esc(c)}</option>`).join('')}</select><label class="mu">صور من الجوال (تنضغط تلقائيًا، حتى ${MAX_IMGS})<input id="n-file" type="file" accept="image/*" multiple></label><textarea id="n-imgs" rows="2" placeholder="أو روابط صور مباشرة (اختياري)"></textarea><button data-a="add">إضافة</button>${!products.length?'<button class="sec" data-a="demo" style="color:var(--g)">تحميل منتجات تجريبية</button>':''}</div>`;
+    h+=products.map(p=>{const imgs=parseImgs(p.images);return `<div class="card" style="margin-bottom:8px"><div class="row"><b>${esc(p.emoji||'')} ${esc(p.name)}</b>${p.qty<5?`<span class="low">${p.qty<=0?'نفد':'قارب على النفاد'}</span>`:''}</div>${imgs.length?`<div class="thumbs">${imgs.map((u,i)=>`<span class="th"><img src="${esc(u)}" alt="" loading="lazy"><button type="button" class="x" data-a="rmimg" data-v="${p.id}" data-i="${i}" aria-label="حذف الصورة">×</button></span>`).join('')}</div>`:''}<div class="f2"><label class="mu">السعر<input type="number" inputmode="decimal" value="${p.price}" data-a="edit" data-f="price" data-v="${p.id}"></label><label class="mu">الكمية<input type="number" inputmode="numeric" value="${p.qty}" data-a="edit" data-f="qty" data-v="${p.id}"></label></div><label class="mu">القسم<select data-a="editcat" data-v="${p.id}">${[...catList,...(catList.includes(p.cat)?[]:[p.cat])].filter(Boolean).map(c=>`<option ${c===p.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></label>${imgs.length<MAX_IMGS?`<label class="mu">إضافة صورة<input type="file" accept="image/*" data-a="addimg" data-v="${p.id}"></label><input type="text" placeholder="أو الصق رابط صورة" data-a="addurl" data-v="${p.id}">`:''}<button class="red" data-a="del" data-v="${p.id}">حذف</button></div>`}).join('');
   }
   $('#app').innerHTML=h;
 }
@@ -340,6 +347,25 @@ document.addEventListener('click',async e=>{
     else if(a==='setmode'){mode=v==='dark'?'dark':'light';try{localStorage.setItem('bq_mode',mode)}catch(e){}applyMode();themeModal()}
     else if(a==='creset'){customColor='';try{localStorage.removeItem('bq_custom')}catch(e){}applyMode();themeModal()}
     else if(a==='cswatch'){setCustom(v);themeModal()}
+    else if(a==='addcat'){
+      const n=($('#c-new').value||'').trim();
+      if(!n)return toast('اكتب اسم القسم');
+      if(catList.includes(n))return toast('القسم موجود');
+      await setDoc(doc(db,'settings','categories'),{list:[...catList,n]});
+      render(true);
+    }
+    else if(a==='delcat'){
+      const c=catList[Number(v)];if(c===undefined)return;
+      if(!t.dataset.c){t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد';return}
+      const used=products.filter(p=>p.cat===c);
+      if(used.length&&c==='أخرى')return toast('لا يمكن حذف «أخرى» وفيها منتجات');
+      const list=catList.filter(x=>x!==c);
+      if(used.length){
+        if(!list.includes('أخرى'))list.push('أخرى');
+        const b=writeBatch(db);used.forEach(p=>b.update(doc(db,'products',p.id),{cat:'أخرى'}));await b.commit();
+      }
+      await setDoc(doc(db,'settings','categories'),{list});
+    }
     else if(a==='fbmodal')fbModal();
     else if(a==='star'){fbStars=Number(v);document.querySelectorAll('#stars .star').forEach((b,i)=>b.classList.toggle('on',i<fbStars))}
     else if(a==='sendfb')sendFb();
@@ -371,6 +397,7 @@ document.addEventListener('change',async e=>{
   if(a==='toggle-order'){if(!canDeleteOrder(orders.find(o=>o.id===t.dataset.v)))return;if(t.checked)selOrders[t.dataset.v]=true;else delete selOrders[t.dataset.v];bulkConfirm=false;render(true)}
   else if(a==='toggle-all-del'){const ids=orders.filter(canDeleteOrder).map(o=>o.id);ids.forEach(id=>t.checked?selOrders[id]=true:delete selOrders[id]);bulkConfirm=false;render(true)}
   else if(a==='edit'){const n=parseFloat(t.value);if(isNaN(n)||n<0)return toast('قيمة غير صحيحة');updateDoc(doc(db,'products',t.dataset.v),{[t.dataset.f]:t.dataset.f==='qty'?Math.floor(n):n}).catch(()=>toast('تعذر الحفظ'))}
+  else if(a==='editcat'){updateDoc(doc(db,'products',t.dataset.v),{cat:t.value}).catch(()=>toast('تعذر الحفظ'))}
   else if(a==='addimg'){const p=products.find(x=>x.id===t.dataset.v),f=t.files[0];if(!p||!f)return;try{toast('جارٍ ضغط الصورة…');const im=[...parseImgs(p.images),await compress(f)].slice(0,MAX_IMGS);await updateDoc(doc(db,'products',p.id),{images:im});toast('تمت إضافة الصورة')}catch(x){toast('تعذر رفع الصورة')}}
   else if(a==='addurl'){const p=products.find(x=>x.id===t.dataset.v),u=parseImgs(t.value);if(!p||!u.length)return;updateDoc(doc(db,'products',p.id),{images:[...parseImgs(p.images),...u].slice(0,MAX_IMGS)}).then(()=>toast('تمت إضافة الصورة')).catch(()=>toast('تعذر الحفظ'))}
 });
@@ -388,6 +415,9 @@ onSnapshot(collection(db,'products'),s=>{
 onSnapshot(doc(db,'settings','theme'),s=>{
   const c=s.exists()?s.data().color:null;
   if(c&&/^#[0-9a-f]{6}$/i.test(c)){curTheme=c;try{localStorage.setItem('bq_theme',c)}catch(e){}applyMode()}
+},()=>{});
+onSnapshot(doc(db,'settings','categories'),s=>{
+  if(s.exists()&&Array.isArray(s.data().list)){catList=s.data().list.filter(x=>typeof x==='string'&&x);try{localStorage.setItem('bq_cats',JSON.stringify(catList))}catch(e){}schedule()}
 },()=>{});
 onAuthStateChanged(auth,u=>{
   owner=!!u;
