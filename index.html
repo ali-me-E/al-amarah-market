@@ -21,6 +21,9 @@ header{background:var(--card);color:var(--gd);border-bottom:1px solid var(--bd);
 h1{margin:0;font-size:20px;font-weight:800;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hb{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 .ib{width:42px;height:42px;padding:0;font-size:19px;border-radius:99px;flex:0 0 auto}
+.grip{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;flex:0 0 auto}
+.catrow{position:relative}
+.catrow.dragging{z-index:6;box-shadow:var(--sh2);transition:none!important;opacity:.96}
 .savebar{position:sticky;bottom:12px;margin-top:10px;z-index:4}
 input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;width:100%}
 input:focus,select:focus,textarea:focus{outline:2px solid #93b4f5;outline-offset:0}
@@ -108,6 +111,7 @@ const CATS=['خضار وفواكه','ألبان','مشروبات','سناكات'
 const DEMO=[['طماطم 1كغ',6,20,'خضار وفواكه','🍅'],['خيار 1كغ',5,15,'خضار وفواكه','🥒'],['موز 1كغ',8,12,'خضار وفواكه','🍌'],['حليب لتر',7,24,'ألبان','🥛'],['لبن',3,30,'ألبان','🥣'],['جبن مثلثات',9,18,'ألبان','🧀'],['ماء 600مل',1,60,'مشروبات','💧'],['عصير برتقال',4,25,'مشروبات','🧃'],['شيبس',3,40,'سناكات','🍟'],['شوكولاتة',4,35,'سناكات','🍫'],['سائل جلي',12,10,'منظفات','🧴'],['مناديل',6,20,'منظفات','🧻']];
 const ST={new:'جديد',prep:'قيد التجهيز',done:'تم التسليم',cancel:'ملغي'};
 let owner=false,view='shop',tab='orders',cat='الكل',q='',products=[],orders=[],cart={},imgIdx={},selOrders={},bulkConfirm=false,seen=null,loaded=false,unsubOrders=null,enter=true,pop='';
+let drag=null;
 let catList=CATS.slice();
 try{const c=JSON.parse(localStorage.getItem('bq_cats')||'null');if(Array.isArray(c))catList=c.filter(x=>typeof x==='string'&&x)}catch(e){}
 let fbs=[],fbStars=0,unsubFb=null,curTheme='#2563eb',pendingTheme='',mode='light',customColor='';
@@ -184,7 +188,7 @@ function total(){return Object.entries(cart).reduce((s,[id,n])=>{const p=product
 let rq=0;function schedule(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
 
 function render(force){
-  if(!force&&busy())return;
+  if(!force&&(drag||busy()))return;
   $('#hbtn').innerHTML=`<button class="sec ib" data-a="themeopt" aria-label="المظهر" title="المظهر">🎨</button>`+(owner?`<button class="sec ib" data-a="mode" aria-label="${view==='shop'?'لوحة التحكم':'المتجر'}" title="${view==='shop'?'لوحة التحكم':'المتجر'}">${view==='shop'?'⚙️':'🏠'}</button><button class="sec ib" data-a="logout" aria-label="خروج" title="خروج">🚪</button>`:`<button class="sec ib" data-a="mine" aria-label="طلباتي" title="طلباتي">📋</button><button class="sec ib" data-a="login" aria-label="دخول المالك" title="دخول المالك">🔐</button>`);
   $('#search').style.display=view==='shop'?'':'none';
   view==='admin'&&owner?renderAdmin():renderShop();
@@ -219,9 +223,9 @@ function renderAdmin(){
     h+=orders.length?'':'<p class="mu">لا توجد طلبات بعد.</p>';
     h+=orders.map(o=>{const d=canDeleteOrder(o);return `<div class="card" style="margin-bottom:10px"><div class="row"><div class="row" style="gap:8px">${d?`<input type="checkbox" data-a="toggle-order" data-v="${o.id}" ${selOrders[o.id]?'checked':''} aria-label="تحديد">`:''}<b>${esc(o.name)} · شقة ${esc(o.apt)}</b></div><span class="badge b-${o.status}">${ST[o.status]}</span></div>${o.phone?`<a href="tel:${esc(o.phone)}" class="mu">${esc(o.phone)}</a>`:'<span class="mu">بدون رقم جوال</span>'}${o.note?`<div class="mu">ملاحظة: ${esc(o.note)}</div>`:''}<div>${o.items.map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b><span class="mu">${new Date(o.ts).toLocaleString('ar')}</span></div><div class="row">${o.status==='new'?`<button data-a="accept" data-v="${o.id}">قبول وإنقاص المخزون</button>`:''}${o.status==='prep'?`<button data-a="done" data-v="${o.id}">تم التسليم</button>`:''}${o.status==='new'||o.status==='prep'?`<button class="red" data-a="cancel" data-v="${o.id}">إلغاء</button>`:''}${d?`<button class="red" data-a="del-order" data-v="${o.id}">حذف</button>`:''}</div></div>`}).join('');
   }else if(tab==='cats'){
-    h+=`<div class="card" style="margin-bottom:12px"><b>إضافة قسم</b><div class="row" style="gap:8px"><input id="c-new" maxlength="30" placeholder="مثال: مشروبات غازية"><button data-a="addcat" style="flex:0 0 auto">إضافة</button></div><div class="mu">رتّب الأقسام بالأسهم ▲▼ وهذا نفس ترتيبها عند الزبون. عند حذف قسم فيه منتجات، تنتقل إلى «أخرى».</div></div>`;
+    h+=`<div class="card" style="margin-bottom:12px"><b>إضافة قسم</b><div class="row" style="gap:8px"><input id="c-new" maxlength="30" placeholder="مثال: مشروبات غازية"><button data-a="addcat" style="flex:0 0 auto">إضافة</button></div><div class="mu">امسك زر ↕ واسحب القسم لمكانه، أو استخدم الأسهم ▲▼. هذا نفس ترتيبها عند الزبون. عند حذف قسم فيه منتجات، تنتقل إلى «أخرى».</div></div>`;
     h+=catList.length?'':'<p class="mu">لا توجد أقسام. أضف قسمًا.</p>';
-    h+=catList.map((c,i)=>`<div class="card" style="margin-bottom:8px"><div class="row"><b>${i+1}. ${esc(c)}</b><span class="mu">${products.filter(p=>p.cat===c).length} منتج</span></div><div class="row"><div class="hb"><button class="sec ib" style="color:var(--tx)" data-a="movecat" data-v="${i}" data-d="-1" ${i===0?'disabled':''} aria-label="رفع" title="رفع">▲</button><button class="sec ib" style="color:var(--tx)" data-a="movecat" data-v="${i}" data-d="1" ${i===catList.length-1?'disabled':''} aria-label="تنزيل" title="تنزيل">▼</button></div><button class="red" data-a="delcat" data-v="${i}">حذف القسم</button></div></div>`).join('');
+    h+=catList.map((c,i)=>`<div class="card catrow" data-n="${esc(c)}" style="margin-bottom:8px"><div class="row" style="gap:10px"><div class="grip" aria-label="اسحب لترتيب القسم" title="اسحب لترتيب القسم">↕</div><b style="flex:1">${i+1}. ${esc(c)}</b><span class="mu">${products.filter(p=>p.cat===c).length} منتج</span></div><div class="row"><div class="hb"><button class="sec ib" style="color:var(--tx)" data-a="movecat" data-v="${i}" data-d="-1" ${i===0?'disabled':''} aria-label="رفع" title="رفع">▲</button><button class="sec ib" style="color:var(--tx)" data-a="movecat" data-v="${i}" data-d="1" ${i===catList.length-1?'disabled':''} aria-label="تنزيل" title="تنزيل">▼</button></div><button class="red" data-a="delcat" data-v="${i}">حذف القسم</button></div></div>`).join('');
   }else if(tab==='fb'){
     const rated=fbs.filter(f=>f.stars>0),avg=rated.length?(rated.reduce((a,f)=>a+f.stars,0)/rated.length).toFixed(1):'—';
     h+=`<div class="card" style="margin-bottom:10px"><div class="row"><b>متوسط التقييم</b><b style="color:#f59e0b;font-size:20px">★ ${avg}</b></div><div class="mu">${rated.length} تقييم · ${fbs.length} رد إجمالًا</div></div>`;
@@ -357,7 +361,7 @@ document.addEventListener('click',async e=>{
     else if(a==='movecat'){
       const i=Number(v),j=i+Number(t.dataset.d);
       if(j<0||j>=catList.length)return;
-      const l=catList.slice();[l[i],l[j]]=[l[j],l[i]];catList=l;render(true);
+      const first=snap(),l=catList.slice();[l[i],l[j]]=[l[j],l[i]];catList=l;render(true);play(first);
       await setDoc(doc(db,'settings','categories'),{list:l});
     }
     else if(a==='delcat'){
@@ -408,6 +412,61 @@ document.addEventListener('change',async e=>{
   else if(a==='addurl'){const p=products.find(x=>x.id===t.dataset.v),u=parseImgs(t.value);if(!p||!u.length)return;updateDoc(doc(db,'products',p.id),{images:[...parseImgs(p.images),...u].slice(0,MAX_IMGS)}).then(()=>toast('تمت إضافة الصورة')).catch(()=>toast('تعذر الحفظ'))}
 });
 document.addEventListener('input',e=>{const a=e.target.dataset.a;if(a==='pick'){pendingTheme=e.target.value;applyTheme(pendingTheme,mode==='dark')}else if(a==='cpick')setCustom(e.target.value)});
+function snap(){const f={};document.querySelectorAll('.catrow').forEach(e=>f[e.dataset.n]=e.getBoundingClientRect().top);return f}
+function play(first){
+  document.querySelectorAll('.catrow').forEach(e=>{
+    const d=first[e.dataset.n]-e.getBoundingClientRect().top;
+    if(!d)return;
+    e.style.transition='none';e.style.transform=`translateY(${d}px)`;e.getBoundingClientRect();
+    e.style.transition='transform .3s cubic-bezier(.2,.8,.2,1)';e.style.transform='';
+    setTimeout(()=>{e.style.transition=''},320);
+  });
+}
+document.addEventListener('pointerdown',e=>{
+  const g=e.target.closest&&e.target.closest('.grip');if(!g||drag)return;
+  const el=g.closest('.catrow'),rows=[...document.querySelectorAll('.catrow')],i=rows.indexOf(el);
+  if(i<0)return;
+  e.preventDefault();
+  try{g.setPointerCapture(e.pointerId)}catch(x){}
+  const rects=rows.map(r=>{const b=r.getBoundingClientRect();return{top:b.top+scrollY,h:b.height}});
+  drag={el,rows,i,to:i,startY:e.clientY+scrollY,cy:e.clientY,rects,id:e.pointerId,step:el.offsetHeight+8,raf:0};
+  el.classList.add('dragging');
+  rows.forEach(r=>{if(r!==el){r.style.transition='transform .22s cubic-bezier(.2,.8,.2,1)'}});
+  dragLoop();
+});
+function dragUpdate(){
+  const d=drag;if(!d)return;
+  const dy=d.cy+scrollY-d.startY;
+  d.el.style.transform=`translateY(${dy}px)`;
+  const mid=d.rects[d.i].top+d.rects[d.i].h/2+dy;
+  let to=0;d.rects.forEach((r,k)=>{if(k!==d.i&&r.top+r.h/2<mid)to++});
+  d.to=to;
+  d.rows.forEach((r,k)=>{
+    if(k===d.i)return;
+    let t=0;
+    if(d.i<to&&k>d.i&&k<=to)t=-d.step;else if(d.i>to&&k>=to&&k<d.i)t=d.step;
+    r.style.transform=t?`translateY(${t}px)`:'';
+  });
+}
+function dragLoop(){
+  if(!drag)return;
+  const y=drag.cy;
+  if(y<90)scrollBy(0,-12);else if(y>innerHeight-90)scrollBy(0,12);
+  dragUpdate();
+  drag.raf=requestAnimationFrame(dragLoop);
+}
+document.addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id){drag.cy=e.clientY;e.preventDefault()}},{passive:false});
+async function endDrag(e){
+  const d=drag;if(!d||(e&&e.pointerId!==d.id))return;
+  drag=null;cancelAnimationFrame(d.raf);
+  const first=snap(),l=catList.slice(),[m]=l.splice(d.i,1);l.splice(d.to,0,m);
+  d.rows.forEach(r=>{r.style.transition='none';r.style.transform='';r.classList.remove('dragging')});
+  if(d.to!==d.i){catList=l;render(true)}
+  play(first);
+  if(d.to!==d.i){try{await setDoc(doc(db,'settings','categories'),{list:l})}catch(x){toast('تعذر حفظ الترتيب')}}
+}
+document.addEventListener('pointerup',endDrag);
+document.addEventListener('pointercancel',endDrag);
 $('#search').addEventListener('input',e=>{q=e.target.value.trim();render(true)});
 
 onSnapshot(collection(db,'products'),s=>{
