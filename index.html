@@ -181,7 +181,7 @@ let rq=0;function schedule(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;ren
 
 function render(force){
   if(!force&&busy())return;
-  $('#hbtn').innerHTML=`<button class="sec ib" data-a="themeopt" aria-label="المظهر" title="المظهر">🎨</button>`+(owner?`<button class="sec ib" data-a="mode" aria-label="${view==='shop'?'لوحة التحكم':'المتجر'}" title="${view==='shop'?'لوحة التحكم':'المتجر'}">${view==='shop'?'⚙️':'🏠'}</button><button class="sec ib" data-a="logout" aria-label="خروج" title="خروج">🚪</button>`:`<button class="sec ib" data-a="login" aria-label="دخول المالك" title="دخول المالك">🔐</button>`);
+  $('#hbtn').innerHTML=`<button class="sec ib" data-a="themeopt" aria-label="المظهر" title="المظهر">🎨</button>`+(owner?`<button class="sec ib" data-a="mode" aria-label="${view==='shop'?'لوحة التحكم':'المتجر'}" title="${view==='shop'?'لوحة التحكم':'المتجر'}">${view==='shop'?'⚙️':'🏠'}</button><button class="sec ib" data-a="logout" aria-label="خروج" title="خروج">🚪</button>`:`<button class="sec ib" data-a="mine" aria-label="طلباتي" title="طلباتي">📋</button><button class="sec ib" data-a="login" aria-label="دخول المالك" title="دخول المالك">🔐</button>`);
   $('#search').style.display=view==='shop'?'':'none';
   view==='admin'&&owner?renderAdmin():renderShop();
 }
@@ -232,6 +232,35 @@ function cartModal(){
   $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>سلتك</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div>${items.map(x=>`<div class="row"><span>${esc(x.p.name)} × ${x.n}</span><b>${money(x.p.price*x.n)}</b></div>`).join('')}<div class="row"><b>المجموع</b><b>${money(total())}</b></div><div class="mu">الدفع عند التسليم</div><input id="c-name" maxlength="60" placeholder="الاسم" value="${esc(s.name||'')}"><input id="c-apt" maxlength="30" placeholder="رقم الشقة / الدور" value="${esc(s.apt||'')}"><input id="c-ph" maxlength="20" type="tel" placeholder="رقم الجوال" value="${esc(s.ph||'')}"><textarea id="c-note" maxlength="300" rows="2" placeholder="ملاحظات (اختياري)"></textarea><button data-a="send">إرسال الطلب</button></div></div>`;
 }
 function loginModal(){$('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><b>دخول المالك</b><input id="l-em" type="email" placeholder="الإيميل" autocomplete="username"><input id="l-pw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button data-a="dologin">دخول</button></div></div>`}
+const getMine=()=>{try{const a=JSON.parse(localStorage.getItem('bq_mine')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
+const saveMine=a=>{try{localStorage.setItem('bq_mine',JSON.stringify(a.slice(0,30)))}catch(e){}};
+let mineData={},mineUnsubs={},mineErr=false;
+const MSG={new:'بانتظار قبول البقالة…',prep:'جاري تجهيز طلبك 🛍️',done:'تم التسليم ✅',cancel:'تم إلغاء الطلب'};
+function stopMine(){Object.values(mineUnsubs).forEach(u=>{try{u()}catch(e){}});mineUnsubs={}}
+function mineHtml(){
+  const ids=getMine();
+  if(!ids.length)return '<p class="mu">ما عندك طلبات سابقة على هذا الجوال.</p>';
+  const out=ids.map(id=>{
+    const o=mineData[id];
+    if(o==='gone')return '';
+    if(!o)return mineErr?'':'<div class="card" style="margin-bottom:8px"><div class="mu">جارٍ التحميل…</div></div>';
+    const st=ST[o.status]?o.status:'new';
+    return `<div class="card" style="margin-bottom:8px"><div class="row"><b>${new Date(o.ts).toLocaleString('ar')}</b><span class="badge b-${st}">${ST[st]}</span></div><div class="mu">${MSG[st]}</div><div>${(o.items||[]).map(i=>`${esc(i.name)} × ${i.q}`).join('<br>')}</div><div class="row"><b>${money(o.total)}</b></div></div>`;
+  }).join('');
+  if(mineErr&&!out)return '<p class="mu">تعذر تحميل طلباتك، حاول مرة ثانية.</p>';
+  return out||'<p class="mu">ما عندك طلبات سابقة على هذا الجوال.</p>';
+}
+function mineModal(){
+  stopMine();mineData={};mineErr=false;
+  $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>طلباتي 📋</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div><div class="mu">تتحدث الحالة تلقائيًا. الطلبات محفوظة على هذا الجوال.</div><div id="mine-list">${mineHtml()}</div></div></div>`;
+  getMine().forEach(id=>{
+    mineUnsubs[id]=onSnapshot(doc(db,'orders',id),s=>{
+      const el=$('#mine-list');if(!el){stopMine();return}
+      if(s.exists())mineData[id]=s.data();else{mineData[id]='gone';saveMine(getMine().filter(x=>x!==id))}
+      el.innerHTML=mineHtml();
+    },()=>{const el=$('#mine-list');if(!el){stopMine();return}mineErr=true;el.innerHTML=mineHtml()});
+  });
+}
 const locks={};
 async function once(key,btnSel,fn){
   if(locks[key])return;locks[key]=true;
@@ -262,9 +291,9 @@ async function sendInner(){
   try{localStorage.setItem('cust',JSON.stringify({name,apt,ph:phone}))}catch(e){}
   try{
     const payload={name,apt,phone,note,items,total:total(),status:'new',applied:false,ts:Date.now()};
-    await addDoc(collection(db,'orders'),payload);
+    const ref=await addDoc(collection(db,'orders'),payload);saveMine([ref.id,...getMine().filter(x=>x!==ref.id)]);
     cart={};
-    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b>وصلنا طلبك!</b><div class="mu">بنجهزه ونوصله لك. الدفع عند التسليم.</div><a class="btn wa" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسل طلبي على واتساب</a><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
+    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b>وصلنا طلبك!</b><div class="mu">بنجهزه ونوصله لك. الدفع عند التسليم.</div><a class="btn wa" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسل طلبي على واتساب</a><button class="sec" style="color:var(--tx)" data-a="mine">📋 تابع حالة طلبي</button><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
     render(true);
   }catch(e){toast('تعذر إرسال الطلب، حاول مرة ثانية')}
 }
@@ -284,7 +313,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-a]');
   if(!t||t.tagName==='INPUT'||t.tagName==='TEXTAREA')return;
   const a=t.dataset.a,v=t.dataset.v;
-  if(a==='close'){if(e.target.closest('[data-s]')&&!t.matches('button'))return;$('#modal').innerHTML='';return}
+  if(a==='close'){if(e.target.closest('[data-s]')&&!t.matches('button'))return;$('#modal').innerHTML='';stopMine();return}
   try{
     if(a==='mode'){view=view==='shop'?'admin':'shop';bulkConfirm=false;enter=true;render(true)}
     else if(a==='cat'){cat=v;enter=true;render(true)}
@@ -304,6 +333,7 @@ document.addEventListener('click',async e=>{
     else if(a==='del-selected'){const ids=orders.filter(canDeleteOrder).map(o=>o.id).filter(id=>selOrders[id]);if(!ids.length)return toast('حدّد طلباً واحداً على الأقل');if(!bulkConfirm){bulkConfirm=true;render(true);return}const b=writeBatch(db);ids.forEach(id=>b.delete(doc(db,'orders',id)));await b.commit();ids.forEach(id=>delete selOrders[id]);bulkConfirm=false;toast(`تم حذف ${ids.length} طلب`);render(true)}
     else if(a==='del'){if(t.dataset.c)deleteDoc(doc(db,'products',v));else{t.dataset.c=1;t.textContent='اضغط مرة ثانية للتأكيد'}}
     else if(a==='rmimg'){const p=products.find(x=>x.id===v),im=parseImgs(p.images);im.splice(Number(t.dataset.i),1);await updateDoc(doc(db,'products',v),{images:im})}
+    else if(a==='mine')mineModal();
     else if(a==='themeopt')themeModal();
     else if(a==='setmode'){mode=v==='dark'?'dark':'light';try{localStorage.setItem('bq_mode',mode)}catch(e){}applyMode();themeModal()}
     else if(a==='creset'){customColor='';try{localStorage.removeItem('bq_custom')}catch(e){}applyMode();themeModal()}
