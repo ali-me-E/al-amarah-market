@@ -232,11 +232,19 @@ function cartModal(){
   $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>سلتك</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div>${items.map(x=>`<div class="row"><span>${esc(x.p.name)} × ${x.n}</span><b>${money(x.p.price*x.n)}</b></div>`).join('')}<div class="row"><b>المجموع</b><b>${money(total())}</b></div><div class="mu">الدفع عند التسليم</div><input id="c-name" maxlength="60" placeholder="الاسم" value="${esc(s.name||'')}"><input id="c-apt" maxlength="30" placeholder="رقم الشقة / الدور" value="${esc(s.apt||'')}"><input id="c-ph" maxlength="20" type="tel" placeholder="رقم الجوال" value="${esc(s.ph||'')}"><textarea id="c-note" maxlength="300" rows="2" placeholder="ملاحظات (اختياري)"></textarea><button data-a="send">إرسال الطلب</button></div></div>`;
 }
 function loginModal(){$('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><b>دخول المالك</b><input id="l-em" type="email" placeholder="الإيميل" autocomplete="username"><input id="l-pw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button data-a="dologin">دخول</button></div></div>`}
+const locks={};
+async function once(key,btnSel,fn){
+  if(locks[key])return;locks[key]=true;
+  const b=document.querySelector(btnSel);if(b)b.disabled=true;
+  try{await fn()}finally{locks[key]=false;const c=document.querySelector(btnSel);if(c)c.disabled=false}
+}
+const sendFb=()=>once('fb','[data-a="sendfb"]',sendFbInner);
+const send=()=>once('order','[data-a="send"]',sendInner);
 function fbModal(){
   fbStars=0;
   $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>رأيك يهمنا 💬</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div><div class="mu">قيّم البقالة أو اقترح منتج تبي نوفره</div><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button type="button" class="star" data-a="star" data-v="${n}" aria-label="${n}">★</button>`).join('')}</div><textarea id="f-text" maxlength="500" rows="4" placeholder="اقتراحك أو ملاحظتك…"></textarea><input id="f-name" maxlength="60" placeholder="اسمك أو رقم شقتك (اختياري)"><button data-a="sendfb">إرسال</button></div></div>`;
 }
-async function sendFb(){
+async function sendFbInner(){
   const text=$('#f-text').value.trim(),name=$('#f-name').value.trim();
   if(!fbStars&&!text)return toast('اختر تقييم أو اكتب اقتراحك');
   try{const last=+localStorage.getItem('bq_fb')||0;if(Date.now()-last<60000)return toast('انتظر دقيقة قبل إرسال رأي ثاني')}catch(e){}
@@ -246,7 +254,7 @@ async function sendFb(){
     $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">🙏</div><b>شكرًا لك!</b><div class="mu">وصل رأيك ونقدّره.</div><button data-a="close">تمام</button></div></div>`;
   }catch(e){toast('تعذر الإرسال، حاول مرة ثانية')}
 }
-async function send(){
+async function sendInner(){
   const name=$('#c-name').value.trim(),apt=$('#c-apt').value.trim(),phone=$('#c-ph').value.trim(),note=$('#c-note').value.trim();
   if(!name||!apt||!phone)return toast('عبّي الاسم ورقم الشقة والجوال');
   const items=[];for(const[id,n]of Object.entries(cart)){const p=products.find(x=>x.id===id);if(!p||p.qty<n)return toast('الكمية غير كافية لـ '+(p?p.name:'منتج'));items.push({id,name:p.name,price:p.price,q:n})}
