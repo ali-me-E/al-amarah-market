@@ -155,10 +155,10 @@ const money=n=>(Math.round(n*100)/100)+' ر.س';
 const canDeleteOrder=o=>o&&(o.status==='done'||o.status==='cancel');
 
 function buildWaUrl(d){
-  const lines=['السلام عليكم 👋','أنا '+d.name+' - شقة '+d.apt,'أبغى أطلب من بقالة العمارة:',...d.items.map(i=>'• '+i.name+' × '+i.q),'المجموع: '+money(d.total)+' (الدفع عند التسليم)'];
+  const lines=['طلب جديد - بقالة العمارة','العميل: '+d.name,'الشقة: '+d.apt];
+  if(d.phone)lines.push('الجوال: '+d.phone);
   if(d.note)lines.push('ملاحظة: '+d.note);
-  if(d.phone)lines.push('جوالي: '+d.phone);
-  lines.push('شكرًا 🌷');
+  lines.push(...d.items.map(i=>'• '+i.name+' × '+i.q),'المجموع: '+money(d.total));
   const ph=String(OWNER_WHATSAPP||'').replace(/\D/g,'');
   return `${ph?'https://wa.me/'+ph:'https://wa.me/'}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
@@ -295,7 +295,7 @@ async function sendInner(){
     const payload={name,apt,phone,note,items,total:total(),status:'new',applied:false,ts:Date.now()};
     const ref=await addDoc(collection(db,'orders'),payload);saveMine([ref.id,...getMine().filter(x=>x!==ref.id)]);
     cart={};
-    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b style="font-size:20px">تم تسجيل طلبك</b><div style="font-size:19px;font-weight:800;line-height:1.7;background:var(--card);border:2px solid #16a34a;border-radius:14px;padding:12px">أرسله على الواتس 👇</div><a class="btn wa" style="font-size:18px;padding:15px" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسله على الواتس</a><div class="mu">أرسله عشان نعرف أنك طلبت ونبدأ نجهزه. والدفع عند التسليم.</div><button class="sec" style="color:var(--tx)" data-a="mine">📋 تابع حالة طلبي</button><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
+    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b style="font-size:20px">تم تسجيل طلبك</b><a class="btn wa" style="font-size:18px;padding:15px" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسله على الواتس</a><div class="mu">أرسله عشان نعرف أنك طلبت ونبدأ نجهزه. والدفع عند التسليم.</div><button class="sec" style="color:var(--tx)" data-a="mine">📋 تابع حالة طلبي</button><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
     render(true);
   }catch(e){toast('تعذر إرسال الطلب، حاول مرة ثانية')}
 }
