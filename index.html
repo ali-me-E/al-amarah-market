@@ -24,6 +24,7 @@ h1{margin:0;font-size:20px;font-weight:800;min-width:0;white-space:nowrap;overfl
 .grip{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:22px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;flex:0 0 auto}
 .catrow{position:relative}
 .catrow.dragging{z-index:6;box-shadow:var(--sh2);transition:none!important;opacity:.96}
+.away{background:#fff4e5;color:#7a4b00;border:1px solid #f5c26b;border-radius:14px;padding:12px;margin-bottom:12px;line-height:1.8;font-weight:500}
 .savebar{position:sticky;bottom:12px;margin-top:10px;z-index:4}
 input,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;width:100%}
 input:focus,select:focus,textarea:focus{outline:2px solid #93b4f5;outline-offset:0}
@@ -111,7 +112,7 @@ const CATS=['خضار وفواكه','ألبان','مشروبات','سناكات'
 const DEMO=[['طماطم 1كغ',6,20,'خضار وفواكه','🍅'],['خيار 1كغ',5,15,'خضار وفواكه','🥒'],['موز 1كغ',8,12,'خضار وفواكه','🍌'],['حليب لتر',7,24,'ألبان','🥛'],['لبن',3,30,'ألبان','🥣'],['جبن مثلثات',9,18,'ألبان','🧀'],['ماء 600مل',1,60,'مشروبات','💧'],['عصير برتقال',4,25,'مشروبات','🧃'],['شيبس',3,40,'سناكات','🍟'],['شوكولاتة',4,35,'سناكات','🍫'],['سائل جلي',12,10,'منظفات','🧴'],['مناديل',6,20,'منظفات','🧻']];
 const ST={new:'جديد',prep:'قيد التجهيز',done:'تم التسليم',cancel:'ملغي'};
 let owner=false,view='shop',tab='orders',cat='الكل',q='',products=[],orders=[],cart={},imgIdx={},selOrders={},bulkConfirm=false,seen=null,loaded=false,unsubOrders=null,enter=true,pop='';
-let drag=null;
+let drag=null,away=false;
 let catList=CATS.slice();
 try{const c=JSON.parse(localStorage.getItem('bq_cats')||'null');if(Array.isArray(c))catList=c.filter(x=>typeof x==='string'&&x)}catch(e){}
 let fbs=[],fbStars=0,unsubFb=null,curTheme='#2563eb',pendingTheme='',mode='light',customColor='';
@@ -198,7 +199,7 @@ function renderShop(){
   const cats=['الكل',...[...catList,...products.map(p=>p.cat)].filter((c,i,a)=>c&&a.indexOf(c)===i&&products.some(p=>p.cat===c))];
   if(cat!=='الكل'&&!cats.includes(cat))cat='الكل';
   const list=products.filter(p=>(cat==='الكل'||p.cat===cat)&&p.name.includes(q));
-  let h=`<div class="chips">${cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+  let h=(away?awayBanner():'')+`<div class="chips">${cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
   if(!loaded)h+=skeleton();
   else{
     if(!products.length)h+='<p class="mu">لا توجد منتجات حالياً.</p>';
@@ -217,7 +218,7 @@ function renderAdmin(){
   $('#foot').innerHTML='';
   const nw=orders.filter(o=>o.status==='new').length;
   const delIds=orders.filter(canDeleteOrder).map(o=>o.id),chk=delIds.filter(id=>selOrders[id]);
-  let h=`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button><button class="${tab==='cats'?'':'sec'}" data-a="tab" data-v="cats">الأقسام</button><button class="${tab==='fb'?'':'sec'}" data-a="tab" data-v="fb">الآراء${fbs.length?` (${fbs.length})`:''}</button><button class="${tab==='theme'?'':'sec'}" data-a="tab" data-v="theme">المظهر</button></div>`;
+  let h=statusCard()+`<div class="tabs"><button class="${tab==='orders'?'':'sec'}" data-a="tab" data-v="orders">الطلبات${nw?` (${nw})`:''}</button><button class="${tab==='prod'?'':'sec'}" data-a="tab" data-v="prod">المنتجات</button><button class="${tab==='cats'?'':'sec'}" data-a="tab" data-v="cats">الأقسام</button><button class="${tab==='fb'?'':'sec'}" data-a="tab" data-v="fb">الآراء${fbs.length?` (${fbs.length})`:''}</button><button class="${tab==='theme'?'':'sec'}" data-a="tab" data-v="theme">المظهر</button></div>`;
   if(tab==='orders'){
     if(delIds.length)h+=`<div class="card" style="margin-bottom:10px"><div class="row"><label class="row" style="gap:8px;cursor:pointer;margin:0"><input type="checkbox" data-a="toggle-all-del" ${chk.length===delIds.length?'checked':''}><span class="mu">تحديد المنتهية والملغاة (${delIds.length})</span></label>${chk.length?`<button class="red" data-a="del-selected">${bulkConfirm?`تأكيد حذف المحدد (${chk.length})`:`حذف المحدد (${chk.length})`}</button>`:''}</div></div>`;
     h+=orders.length?'':'<p class="mu">لا توجد طلبات بعد.</p>';
@@ -242,7 +243,7 @@ function renderAdmin(){
 function cartModal(){
   const items=Object.entries(cart).map(([id,n])=>({p:products.find(x=>x.id===id),n})).filter(x=>x.p);
   let s={};try{s=JSON.parse(localStorage.getItem('cust')||'{}')}catch(e){}
-  $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>سلتك</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div>${items.map(x=>`<div class="row"><span>${esc(x.p.name)} × ${x.n}</span><b>${money(x.p.price*x.n)}</b></div>`).join('')}<div class="row"><b>المجموع</b><b>${money(total())}</b></div><div class="mu">الدفع عند التسليم</div><input id="c-name" maxlength="60" placeholder="الاسم" value="${esc(s.name||'')}"><input id="c-apt" maxlength="30" placeholder="رقم الشقة / الدور" value="${esc(s.apt||'')}"><input id="c-ph" maxlength="20" type="tel" placeholder="رقم الجوال (اختياري)" value="${esc(s.ph||'')}"><textarea id="c-note" maxlength="300" rows="2" placeholder="ملاحظات (اختياري)"></textarea><button data-a="send">إرسال الطلب</button></div></div>`;
+  $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><div class="row"><b>سلتك</b><button class="sec" data-a="close" style="color:var(--tx)">إغلاق</button></div>${items.map(x=>`<div class="row"><span>${esc(x.p.name)} × ${x.n}</span><b>${money(x.p.price*x.n)}</b></div>`).join('')}<div class="row"><b>المجموع</b><b>${money(total())}</b></div><div class="mu">الدفع عند التسليم</div><input id="c-name" maxlength="60" placeholder="الاسم" value="${esc(s.name||'')}"><input id="c-apt" maxlength="30" placeholder="رقم الشقة / الدور" value="${esc(s.apt||'')}"><input id="c-ph" maxlength="20" type="tel" placeholder="رقم الجوال (اختياري)" value="${esc(s.ph||'')}"><textarea id="c-note" maxlength="300" rows="2" placeholder="ملاحظات (اختياري)"></textarea>${away?`<div class="away" style="margin:0">⚠️ صاحب البقالة غير موجود الحين، فطلبك ممكن يتأخر أو ما يُستلم. تقدر تمر البقالة وتشتري بنفسك.</div>`:''}<button data-a="send">إرسال الطلب</button></div></div>`;
 }
 function loginModal(){$('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1"><b>دخول المالك</b><input id="l-em" type="email" placeholder="الإيميل" autocomplete="username"><input id="l-pw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button data-a="dologin">دخول</button></div></div>`}
 const getMine=()=>{try{const a=JSON.parse(localStorage.getItem('bq_mine')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
@@ -306,7 +307,7 @@ async function sendInner(){
     const payload={name,apt,phone,note,items,total:total(),status:'new',applied:false,ts:Date.now()};
     const ref=await addDoc(collection(db,'orders'),payload);saveMine([ref.id,...getMine().filter(x=>x!==ref.id)]);
     cart={};
-    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b style="font-size:20px">تم تسجيل طلبك</b><a class="btn wa" style="font-size:18px;padding:15px" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسله على الواتس</a><div class="mu">أرسله عشان نعرف أنك طلبت ونبدأ نجهزه. والدفع عند التسليم.</div><button class="sec" style="color:var(--tx)" data-a="mine">📋 تابع حالة طلبي</button><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
+    $('#modal').innerHTML=`<div class="modal" data-a="close"><div class="sheet" data-s="1" style="text-align:center"><div class="em" style="aspect-ratio:auto;background:none">✅</div><b style="font-size:20px">تم تسجيل طلبك</b>${away?`<div class="away" style="margin:0;text-align:right">⚠️ صاحب البقالة غير موجود حالياً، فطلبك ممكن يتأخر أو ما يُستلم.</div>`:''}<a class="btn wa" style="font-size:18px;padding:15px" href="${esc(buildWaUrl(payload))}" target="_blank" rel="noopener">أرسله على الواتس</a><div class="mu">أرسله عشان نعرف أنك طلبت ونبدأ نجهزه. والدفع عند التسليم.</div><button class="sec" style="color:var(--tx)" data-a="mine">📋 تابع حالة طلبي</button><button class="sec" style="color:var(--tx)" data-a="close">تمام</button></div></div>`;
     render(true);
   }catch(e){toast('تعذر إرسال الطلب، حاول مرة ثانية')}
 }
@@ -351,6 +352,10 @@ document.addEventListener('click',async e=>{
     else if(a==='setmode'){mode=v==='dark'?'dark':'light';try{localStorage.setItem('bq_mode',mode)}catch(e){}applyMode();themeModal()}
     else if(a==='creset'){customColor='';try{localStorage.removeItem('bq_custom')}catch(e){}applyMode();themeModal()}
     else if(a==='cswatch'){setCustom(v);themeModal()}
+    else if(a==='toggleaway'){
+      away=!away;render(true);
+      try{await setDoc(doc(db,'settings','status'),{away})}catch(x){away=!away;render(true);toast('تعذر الحفظ')}
+    }
     else if(a==='addcat'){
       const n=($('#c-new').value||'').trim();
       if(!n)return toast('اكتب اسم القسم');
@@ -406,6 +411,13 @@ document.addEventListener('change',async e=>{
   else if(a==='addurl'){const p=products.find(x=>x.id===t.dataset.v),u=parseImgs(t.value);if(!p||!u.length)return;updateDoc(doc(db,'products',p.id),{images:[...parseImgs(p.images),...u].slice(0,MAX_IMGS)}).then(()=>toast('تمت إضافة الصورة')).catch(()=>toast('تعذر الحفظ'))}
 });
 document.addEventListener('input',e=>{const a=e.target.dataset.a;if(a==='pick'){pendingTheme=e.target.value;applyTheme(pendingTheme,mode==='dark')}else if(a==='cpick')setCustom(e.target.value)});
+const AWAY_TXT='⛔ صاحب البقالة غير موجود حالياً. تقدر تمر البقالة وتشتري بنفسك، وإذا أرسلت طلب ممكن يتأخر أو ما يُستلم.';
+const awayBanner=()=>`<div class="away">${AWAY_TXT}</div>`;
+function statusCard(){
+  return away
+    ?`<div class="away"><div class="row"><b>⛔ أنت غير موجود الآن</b><button data-a="toggleaway">رجعت، أوقف التنبيه</button></div><div>الزبائن يشوفون تنبيه أن طلباتهم ممكن تتأخر أو ما تُستلم.</div></div>`
+    :`<div class="card" style="margin-bottom:10px"><div class="row"><b>✅ أنت متواجد</b><button class="red" data-a="toggleaway">أنا غير موجود</button></div><div class="mu">اضغط الزر لما تخرج، وبيظهر للزبائن تنبيه في المتجر.</div></div>`;
+}
 function snap(){const f={};document.querySelectorAll('.catrow').forEach(e=>f[e.dataset.n]=e.getBoundingClientRect().top);return f}
 function play(first){
   document.querySelectorAll('.catrow').forEach(e=>{
@@ -475,6 +487,7 @@ onSnapshot(doc(db,'settings','theme'),s=>{
   const c=s.exists()?s.data().color:null;
   if(c&&/^#[0-9a-f]{6}$/i.test(c)){curTheme=c;try{localStorage.setItem('bq_theme',c)}catch(e){}applyMode()}
 },()=>{});
+onSnapshot(doc(db,'settings','status'),s=>{away=!!(s.exists()&&s.data().away);schedule()},()=>{});
 onSnapshot(doc(db,'settings','categories'),s=>{
   if(s.exists()&&Array.isArray(s.data().list)){catList=s.data().list.filter(x=>typeof x==='string'&&x);try{localStorage.setItem('bq_cats',JSON.stringify(catList))}catch(e){}schedule()}
 },()=>{});
